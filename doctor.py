@@ -68,7 +68,13 @@ if webhook:
     try:
         r = requests.post(webhook, json={"from": "0000@c.us", "body": "doctor test",
                                          "id": "x", "timestamp": 0, "isGroup": False}, timeout=90)
-        check("flask webhook responds", r.status_code < 500, f"HTTP {r.status_code} {r.text.strip()[:120]}")
+        # "send failed" is expected: 0000@c.us is a dummy number. Reaching that
+        # point means the webhook received the payload and Groq replied, which
+        # is everything this check can verify without a real conversation.
+        reached_send = r.status_code == 200 or "send failed" in r.text
+        check("flask webhook + groq reply path", reached_send,
+              f"HTTP {r.status_code} {r.text.strip()[:120]}"
+              + ("  (dummy number, send step not testable here)" if "send failed" in r.text else ""))
     except Exception as e:
         check("flask webhook responds", False, f"{e}  -> is `python app.py` running?")
 
