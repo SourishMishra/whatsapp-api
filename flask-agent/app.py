@@ -9,6 +9,7 @@ WHATSAPP_API_URL = os.environ.get("WHATSAPP_API_URL", "http://localhost:3000")
 WHATSAPP_API_KEY = os.environ["WHATSAPP_API_KEY"]
 GROQ_API_KEY = os.environ["GROQ_API_KEY"]
 GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
+LOG_BODIES = os.environ.get("LOG_MESSAGE_BODIES") == "true"
 
 app = Flask(__name__)
 
@@ -44,7 +45,12 @@ def webhook():
     sender = data["from"]
     body = data.get("body", "")
 
-    print(f"[webhook] from={sender} body={body!r}", flush=True)
+    if request.headers.get("x-api-key") != WHATSAPP_API_KEY:
+        print("[webhook] rejected: bad or missing api key", flush=True)
+        return jsonify({"error": "unauthorized"}), 401
+
+    print(f"[webhook] from={sender} body={body!r}" if LOG_BODIES
+          else f"[webhook] inbound {len(body)} chars", flush=True)
 
     if data.get("isGroup"):
         print("[webhook] skipped: group message", flush=True)
@@ -67,9 +73,10 @@ def webhook():
         print(f"[send] FAILED: {e} {detail.text if detail is not None else ''}", flush=True)
         return jsonify({"error": "send failed"}), 500
 
-    print(f"[webhook] replied to {sender}", flush=True)
+    print(f"[webhook] replied to {sender}" if LOG_BODIES else "[webhook] replied", flush=True)
     return jsonify({"status": "sent"}), 200
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000)
+    # Loopback only: this endpoint can make the linked account send messages.
+    app.run(host="127.0.0.1", port=5000)

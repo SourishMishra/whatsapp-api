@@ -59,6 +59,7 @@ client.on('disconnected', (reason) => {
 });
 
 const AGENT_WEBHOOK_URL = process.env.AGENT_WEBHOOK_URL;
+const LOG_BODIES = process.env.LOG_MESSAGE_BODIES === 'true';
 
 // Counters surfaced on GET /debug so the pipeline can be diagnosed without
 // needing to read this process's terminal output.
@@ -82,7 +83,11 @@ client.on('message_create', (msg) => {
 });
 
 client.on('message', async (msg) => {
-  console.log(`[incoming] ${msg.from}: ${msg.body}`);
+  // Message bodies stay out of the logs unless explicitly opted in, so a
+  // terminal scrollback or redirected stdout never accumulates chat content.
+  console.log(
+    LOG_BODIES ? `[incoming] ${msg.from}: ${msg.body}` : `[incoming] ${msg.body.length} chars`
+  );
   stats.messagesReceived += 1;
   stats.lastMessageFrom = msg.from;
   stats.lastMessageAt = new Date().toISOString();
@@ -97,7 +102,7 @@ client.on('message', async (msg) => {
   try {
     const resp = await fetch(AGENT_WEBHOOK_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-api-key': API_KEY },
       body: JSON.stringify({
         from: msg.from,
         body: msg.body,
@@ -126,7 +131,7 @@ app.get('/status', (req, res) => {
   res.json({ ready });
 });
 
-app.get('/debug', (req, res) => {
+app.get('/debug', requireApiKey, (req, res) => {
   res.json({
     ready,
     pid: process.pid,
@@ -178,6 +183,8 @@ app.post('/send', requireApiKey, async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`HTTP API listening on http://localhost:${PORT}`);
+// Bind to loopback only. The API drives a logged-in WhatsApp account, so it
+// must not be reachable from the rest of the network.
+app.listen(PORT, '127.0.0.1', () => {
+  console.log(`HTTP API listening on http://127.0.0.1:${PORT} (loopback only)`);
 });

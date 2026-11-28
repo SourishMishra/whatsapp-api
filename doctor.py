@@ -65,7 +65,7 @@ if api_key:
 
 print("\n--- node internal state (/debug) ---")
 try:
-    d = requests.get(f"{node_url}/debug", timeout=5).json()
+    d = requests.get(f"{node_url}/debug", headers={"x-api-key": api_key or ""}, timeout=5).json()
     for k in ("pid", "startedAt", "me", "webhookConfigured", "webhookUrl",
               "anyEventSeen", "messagesReceived", "forwardsAttempted",
               "forwardsOk", "lastMessageFrom", "lastMessageAt",
@@ -83,8 +83,9 @@ except Exception as e:
 print("\n--- flask agent (port 5000) ---")
 if webhook:
     try:
-        r = requests.post(webhook, json={"from": "0000@c.us", "body": "doctor test",
-                                         "id": "x", "timestamp": 0, "isGroup": False}, timeout=90)
+        r = requests.post(webhook, headers={"x-api-key": api_key or ""},
+                          json={"from": "0000@c.us", "body": "doctor test",
+                                "id": "x", "timestamp": 0, "isGroup": False}, timeout=90)
         # "send failed" is expected: 0000@c.us is a dummy number. Reaching that
         # point means the webhook received the payload and Groq replied, which
         # is everything this check can verify without a real conversation.
