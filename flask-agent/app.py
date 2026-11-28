@@ -8,7 +8,7 @@ load_dotenv()
 WHATSAPP_API_URL = os.environ.get("WHATSAPP_API_URL", "http://localhost:3000")
 WHATSAPP_API_KEY = os.environ["WHATSAPP_API_KEY"]
 GROQ_API_KEY = os.environ["GROQ_API_KEY"]
-GROQ_MODEL = os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 
 app = Flask(__name__)
 
@@ -44,13 +44,28 @@ def webhook():
     sender = data["from"]
     body = data.get("body", "")
 
+    print(f"[webhook] from={sender} body={body!r}", flush=True)
+
     if data.get("isGroup"):
+        print("[webhook] skipped: group message", flush=True)
         return jsonify({"skipped": "group message"}), 200
 
-    reply = generate_reply(body)
-    number = sender.split("@")[0]
-    send_whatsapp_message(number, reply)
+    try:
+        reply = generate_reply(body)
+    except Exception as e:
+        detail = getattr(e, "response", None)
+        print(f"[groq] FAILED: {e} {detail.text if detail is not None else ''}", flush=True)
+        return jsonify({"error": "groq call failed"}), 500
 
+    number = sender.split("@")[0]
+    try:
+        send_whatsapp_message(number, reply)
+    except Exception as e:
+        detail = getattr(e, "response", None)
+        print(f"[send] FAILED: {e} {detail.text if detail is not None else ''}", flush=True)
+        return jsonify({"error": "send failed"}), 500
+
+    print(f"[webhook] replied to {number}", flush=True)
     return jsonify({"status": "sent"}), 200
 
 
