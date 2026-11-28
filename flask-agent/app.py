@@ -1,16 +1,30 @@
 import os
 import requests
+from dotenv import load_dotenv
 from flask import Flask, request, jsonify
+
+load_dotenv()
 
 WHATSAPP_API_URL = os.environ.get("WHATSAPP_API_URL", "http://localhost:3000")
 WHATSAPP_API_KEY = os.environ["WHATSAPP_API_KEY"]
+GROK_API_KEY = os.environ["GROK_API_KEY"]
+GROK_MODEL = os.environ.get("GROK_MODEL", "grok-4-latest")
 
 app = Flask(__name__)
 
 
 def generate_reply(message_body: str) -> str:
-    # Plug in your AI agent call here (Anthropic, OpenAI, LangChain, etc.)
-    return f"Echo: {message_body}"
+    resp = requests.post(
+        "https://api.x.ai/v1/chat/completions",
+        headers={"Authorization": f"Bearer {GROK_API_KEY}"},
+        json={
+            "model": GROK_MODEL,
+            "messages": [{"role": "user", "content": message_body}],
+        },
+        timeout=60,
+    )
+    resp.raise_for_status()
+    return resp.json()["choices"][0]["message"]["content"]
 
 
 def send_whatsapp_message(number: str, message: str):
