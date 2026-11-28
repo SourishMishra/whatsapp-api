@@ -7,18 +7,18 @@ load_dotenv()
 
 WHATSAPP_API_URL = os.environ.get("WHATSAPP_API_URL", "http://localhost:3000")
 WHATSAPP_API_KEY = os.environ["WHATSAPP_API_KEY"]
-GROK_API_KEY = os.environ["GROK_API_KEY"]
-GROK_MODEL = os.environ.get("GROK_MODEL", "grok-4-latest")
+GROQ_API_KEY = os.environ["GROQ_API_KEY"]
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
 
 app = Flask(__name__)
 
 
 def generate_reply(message_body: str) -> str:
     resp = requests.post(
-        "https://api.x.ai/v1/chat/completions",
-        headers={"Authorization": f"Bearer {GROK_API_KEY}"},
+        "https://api.groq.com/openai/v1/chat/completions",
+        headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
         json={
-            "model": GROK_MODEL,
+            "model": GROQ_MODEL,
             "messages": [{"role": "user", "content": message_body}],
         },
         timeout=60,
