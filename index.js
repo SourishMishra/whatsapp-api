@@ -60,13 +60,42 @@ client.on('disconnected', (reason) => {
 
 const AGENT_WEBHOOK_URL = process.env.AGENT_WEBHOOK_URL;
 
+// Counters surfaced on GET /debug so the pipeline can be diagnosed without
+// needing to read this process's terminal output.
+const stats = {
+  startedAt: new Date().toISOString(),
+  anyEventSeen: 0,
+  messagesReceived: 0,
+  forwardsAttempted: 0,
+  forwardsOk: 0,
+  lastMessageFrom: null,
+  lastMessageAt: null,
+  lastForwardStatus: null,
+  lastError: null,
+};
+
+// message_create fires for every message including our own, so it tells us
+// whether the WhatsApp connection is live even when 'message' stays silent.
+client.on('message_create', (msg) => {
+  stats.anyEventSeen += 1;
+  if (!stats.lastMessageAt) stats.lastMessageAt = new Date().toISOString();
+});
+
 client.on('message', async (msg) => {
   console.log(`[incoming] ${msg.from}: ${msg.body}`);
+  stats.messagesReceived += 1;
+  stats.lastMessageFrom = msg.from;
+  stats.lastMessageAt = new Date().toISOString();
 
-  if (!AGENT_WEBHOOK_URL) return;
+  if (!AGENT_WEBHOOK_URL) {
+    stats.lastError = 'AGENT_WEBHOOK_URL not set - message not forwarded';
+    console.error(stats.lastError);
+    return;
+  }
 
+  stats.forwardsAttempted += 1;
   try {
-    await fetch(AGENT_WEBHOOK_URL, {
+    const resp = await fetch(AGENT_WEBHOOK_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -77,7 +106,12 @@ client.on('message', async (msg) => {
         isGroup: msg.from.endsWith('@g.us'),
       }),
     });
+    stats.lastForwardStatus = resp.status;
+    if (resp.ok) stats.forwardsOk += 1;
+    else stats.lastError = `webhook returned HTTP ${resp.status}`;
+    console.log(`[forward] ${AGENT_WEBHOOK_URL} -> HTTP ${resp.status}`);
   } catch (err) {
+    stats.lastError = `forward failed: ${err.message}`;
     console.error('Failed to forward message to agent webhook:', err.message);
   }
 });
@@ -90,6 +124,17 @@ app.use(express.json());
 
 app.get('/status', (req, res) => {
   res.json({ ready });
+});
+
+app.get('/debug', (req, res) => {
+  res.json({
+    ready,
+    pid: process.pid,
+    webhookConfigured: Boolean(AGENT_WEBHOOK_URL),
+    webhookUrl: AGENT_WEBHOOK_URL || null,
+    me: ready && client.info ? client.info.wid.user : null,
+    ...stats,
+  });
 });
 
 app.get('/contacts', requireApiKey, async (req, res) => {

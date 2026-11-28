@@ -63,6 +63,23 @@ if api_key:
     except Exception as e:
         check("api key accepted by /send", False, str(e))
 
+print("\n--- node internal state (/debug) ---")
+try:
+    d = requests.get(f"{node_url}/debug", timeout=5).json()
+    for k in ("pid", "startedAt", "me", "webhookConfigured", "webhookUrl",
+              "anyEventSeen", "messagesReceived", "forwardsAttempted",
+              "forwardsOk", "lastMessageFrom", "lastMessageAt",
+              "lastForwardStatus", "lastError"):
+        print(f"      {k} = {d.get(k)}")
+    check("node has AGENT_WEBHOOK_URL loaded", d.get("webhookConfigured") is True,
+          "" if d.get("webhookConfigured") else "RESTART node after editing root .env")
+    if d.get("anyEventSeen", 0) == 0:
+        print("      NOTE: zero whatsapp events seen -> no message has reached this process at all")
+    elif d.get("messagesReceived", 0) == 0:
+        print("      NOTE: events seen but 0 inbound -> you are testing from the LINKED phone; use another phone")
+except Exception as e:
+    print(f"      /debug unavailable ({e}) -> old node build, restart after `git pull`")
+
 print("\n--- flask agent (port 5000) ---")
 if webhook:
     try:
