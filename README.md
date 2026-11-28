@@ -6,10 +6,15 @@ Links your personal WhatsApp account via [whatsapp-web.js](https://wwebjs.dev/) 
 
 ```bash
 npm install
+cp .env.example .env     # then fill in GROQ_API_KEY
 npm start
 ```
 
-On first run a QR code prints to the terminal. On your phone open
+`API_KEY` is generated on first run and appended to `.env`. The Flask agent
+reads that same file, so the shared secret never has to be copied between the
+two processes — the only value you supply by hand is `GROQ_API_KEY`.
+
+On first run a QR code prints to the terminal (and is saved to `qr.png`). On your phone open
 **WhatsApp → Settings → Linked Devices → Link a Device** and scan it.
 
 The QR refreshes every ~20 seconds, so scan it from a live terminal.
@@ -19,7 +24,9 @@ again on subsequent runs.
 
 ## Endpoints
 
-Server listens on `http://localhost:3000` (override with `PORT`).
+Server listens on `http://127.0.0.1:3000` (override with `PORT`), loopback only.
+Every endpoint except `/status` requires the `x-api-key` header, set to the
+`API_KEY` value in `.env`.
 
 ### `GET /status`
 
@@ -32,8 +39,9 @@ Server listens on `http://localhost:3000` (override with `PORT`).
 ### `POST /send`
 
 ```bash
-curl -X POST http://localhost:3000/send \
+curl -X POST http://127.0.0.1:3000/send \
   -H 'Content-Type: application/json' \
+  -H "x-api-key: $API_KEY" \
   -d '{"number": "919876543210", "message": "hello"}'
 ```
 
@@ -44,8 +52,32 @@ zeros. Response:
 { "success": true, "id": "true_919876543210@c.us_3EB0..." }
 ```
 
-Incoming messages are logged to the console. Hook into the `client.on('message')`
-handler in `index.js` to do something with them.
+## AI agent
+
+Incoming messages are POSTed to `AGENT_WEBHOOK_URL` (default
+`http://127.0.0.1:5000/webhook`). `flask-agent/` is a reference receiver that
+answers with Groq:
+
+```bash
+cd flask-agent
+pip install -r requirements.txt
+python app.py
+```
+
+It replies to direct messages from anyone; group messages are skipped. Swap the
+body of `generate_reply()` to change the model or provider.
+
+## Troubleshooting
+
+```bash
+python doctor.py
+```
+
+Checks config, both servers, the WhatsApp link, forward counters and the Groq
+model, printing PASS/FAIL for each.
+
+Note that `message` does not fire for messages you send yourself
+(`Client.js` returns early on `msg.id.fromMe`), so test from a second phone.
 
 ## Notes
 

@@ -27,25 +27,23 @@ def check(label, passed, detail=""):
     return passed
 
 
-print("\n--- config files ---")
-check("root .env exists", bool(root_env), f"{len(root_env)} keys")
-check("flask-agent/.env exists", bool(flask_env), f"{len(flask_env)} keys")
+print("\n--- config (.env) ---")
+check(".env exists", bool(root_env), f"{len(root_env)} keys")
 
 api_key = root_env.get("API_KEY")
-webhook = root_env.get("AGENT_WEBHOOK_URL")
-wa_key = flask_env.get("WHATSAPP_API_KEY")
-groq_key = flask_env.get("GROQ_API_KEY")
-groq_model = flask_env.get("GROQ_MODEL", "openai/gpt-oss-120b")
+webhook = root_env.get("AGENT_WEBHOOK_URL", "http://127.0.0.1:5000/webhook")
+groq_key = root_env.get("GROQ_API_KEY")
+groq_model = root_env.get("GROQ_MODEL", "openai/gpt-oss-120b")
 
-check("root .env has API_KEY", bool(api_key))
-check("root .env has AGENT_WEBHOOK_URL", bool(webhook), webhook or "missing -> Node will never forward")
-check("flask .env has WHATSAPP_API_KEY", bool(wa_key))
-check("flask .env has GROQ_API_KEY", bool(groq_key))
-check("API keys match between the two .env files", bool(api_key) and api_key == wa_key,
-      "" if api_key == wa_key else "mismatch -> /send will return 401")
+check("API_KEY present", bool(api_key), "" if api_key else "run `npm start` once to generate it")
+check("GROQ_API_KEY present", bool(groq_key), "" if groq_key else "add it to .env")
+print(f"      webhook url = {webhook}")
+
+if flask_env:
+    print("      NOTE: flask-agent/.env still exists and is no longer read; safe to delete")
 
 print("\n--- node server (port 3000) ---")
-node_url = flask_env.get("WHATSAPP_API_URL", "http://localhost:3000")
+node_url = root_env.get("WHATSAPP_API_URL", "http://127.0.0.1:3000")
 try:
     r = requests.get(f"{node_url}/status", timeout=5)
     check("node reachable", True, r.text.strip())

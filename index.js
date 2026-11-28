@@ -58,7 +58,7 @@ client.on('disconnected', (reason) => {
   console.log('Client disconnected:', reason);
 });
 
-const AGENT_WEBHOOK_URL = process.env.AGENT_WEBHOOK_URL;
+const AGENT_WEBHOOK_URL = process.env.AGENT_WEBHOOK_URL || 'http://127.0.0.1:5000/webhook';
 const LOG_BODIES = process.env.LOG_MESSAGE_BODIES === 'true';
 
 // Counters surfaced on GET /debug so the pipeline can be diagnosed without
