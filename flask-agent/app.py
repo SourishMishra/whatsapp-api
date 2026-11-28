@@ -57,15 +57,17 @@ def webhook():
         print(f"[groq] FAILED: {e} {detail.text if detail is not None else ''}", flush=True)
         return jsonify({"error": "groq call failed"}), 500
 
-    number = sender.split("@")[0]
+    # Reply to the full chat id. Senders can be @lid (WhatsApp's hidden-number
+    # format) as well as @c.us, and stripping the domain off a @lid id yields
+    # an identifier that is not a routable phone number.
     try:
-        send_whatsapp_message(number, reply)
+        send_whatsapp_message(sender, reply)
     except Exception as e:
         detail = getattr(e, "response", None)
         print(f"[send] FAILED: {e} {detail.text if detail is not None else ''}", flush=True)
         return jsonify({"error": "send failed"}), 500
 
-    print(f"[webhook] replied to {number}", flush=True)
+    print(f"[webhook] replied to {sender}", flush=True)
     return jsonify({"status": "sent"}), 200
 
 
