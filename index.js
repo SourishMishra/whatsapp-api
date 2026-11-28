@@ -1,8 +1,29 @@
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const { Client, LocalAuth } = require('whatsapp-web.js');
-const qrcode = require('qrcode-terminal');
+const qrcodeTerminal = require('qrcode-terminal');
+const qrcode = require('qrcode');
 const express = require('express');
+require('dotenv').config();
 
 const PORT = process.env.PORT || 3000;
+
+const ENV_PATH = path.join(__dirname, '.env');
+let API_KEY = process.env.API_KEY;
+if (!API_KEY) {
+  API_KEY = crypto.randomBytes(24).toString('hex');
+  fs.appendFileSync(ENV_PATH, `API_KEY=${API_KEY}\n`);
+  console.log(`Generated new API key and saved to .env: ${API_KEY}`);
+}
+
+function requireApiKey(req, res, next) {
+  const key = req.header('x-api-key');
+  if (key !== API_KEY) {
+    return res.status(401).json({ error: 'Invalid or missing API key' });
+  }
+  next();
+}
 
 const client = new Client({
   authStrategy: new LocalAuth({ dataPath: './session' }),
@@ -16,7 +37,11 @@ let ready = false;
 
 client.on('qr', (qr) => {
   console.log('Scan this QR code with WhatsApp (Settings > Linked Devices > Link a Device):\n');
-  qrcode.generate(qr, { small: true });
+  qrcodeTerminal.generate(qr, { small: true });
+  qrcode.toFile(path.join(__dirname, 'qr.png'), qr, { width: 400 }, (err) => {
+    if (err) console.error('Failed to write qr.png:', err);
+    else console.log('QR code image saved to qr.png');
+  });
 });
 
 client.on('authenticated', () => {
@@ -33,8 +58,28 @@ client.on('disconnected', (reason) => {
   console.log('Client disconnected:', reason);
 });
 
-client.on('message', (msg) => {
+const AGENT_WEBHOOK_URL = process.env.AGENT_WEBHOOK_URL;
+
+client.on('message', async (msg) => {
   console.log(`[incoming] ${msg.from}: ${msg.body}`);
+
+  if (!AGENT_WEBHOOK_URL) return;
+
+  try {
+    await fetch(AGENT_WEBHOOK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: msg.from,
+        body: msg.body,
+        id: msg.id._serialized,
+        timestamp: msg.timestamp,
+        isGroup: msg.from.endsWith('@g.us'),
+      }),
+    });
+  } catch (err) {
+    console.error('Failed to forward message to agent webhook:', err.message);
+  }
 });
 
 client.initialize();
@@ -47,7 +92,7 @@ app.get('/status', (req, res) => {
   res.json({ ready });
 });
 
-app.get('/contacts', async (req, res) => {
+app.get('/contacts', requireApiKey, async (req, res) => {
   if (!ready) return res.status(503).json({ error: 'WhatsApp client not ready yet' });
   try {
     const contacts = await client.getContacts();
@@ -58,7 +103,7 @@ app.get('/contacts', async (req, res) => {
   }
 });
 
-app.get('/chats', async (req, res) => {
+app.get('/chats', requireApiKey, async (req, res) => {
   if (!ready) return res.status(503).json({ error: 'WhatsApp client not ready yet' });
   try {
     const chats = await client.getChats();
@@ -71,7 +116,7 @@ app.get('/chats', async (req, res) => {
 
 // POST /send { "number": "919876543210", "message": "hello" }
 // number is in international format without + or leading zeros
-app.post('/send', async (req, res) => {
+app.post('/send', requireApiKey, async (req, res) => {
   if (!ready) return res.status(503).json({ error: 'WhatsApp client not ready yet' });
 
   const { number, message } = req.body;

@@ -2,3 +2,5 @@ node_modules/
 session/
 server.log
 .wwebjs_cache/
+.env
+qr.png
